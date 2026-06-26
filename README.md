@@ -114,6 +114,34 @@ bfrep danfe nfe.xml        # writes nfe.pdf in the current folder
 
 See the [CLI documentation](https://engenere.github.io/BrazilFiscalReport/cli/) for all options.
 
+## HTTP API
+
+The project can also run as a containerized API for other applications.
+
+```bash
+docker compose up --build
+```
+
+The API listens on `http://localhost:8000` and exposes:
+
+- `GET /health` - service health and package version
+- `GET /v1/document-types` - supported document types
+- `POST /v1/pdf` - multipart upload that returns `application/pdf`
+
+Example:
+
+```bash
+curl -X POST http://localhost:8000/v1/pdf \
+  -F "xml=@nfe.xml" \
+  -F "document_type=DANFE" \
+  -F 'options={"font_type":"TIMES","font_size":"SMALL"}' \
+  --output danfe.pdf
+```
+
+If `document_type` is omitted, the API detects it from the XML root tag when
+possible. Optional `logo` and `stamp_logo` file fields are supported for layouts
+that use images.
+
 ## License
 
 BrazilFiscalReport is free software licensed under the [LGPL-3.0](https://github.com/Engenere/BrazilFiscalReport/blob/main/LICENSE) license.

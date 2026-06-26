@@ -61,6 +61,13 @@ cli = [
     "click",
     "PyYAML",
 ]
+# Dependencies HTTP API
+api = [
+    "defusedxml",
+    "fastapi",
+    "python-multipart",
+    "uvicorn[standard]",
+]
 
 
 [project.readme]
