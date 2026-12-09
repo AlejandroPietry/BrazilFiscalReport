@@ -8,41 +8,15 @@
 pip install brazilfiscalreport
 ```
 
-This installs the core library with support for **DANFE** and **DACCe**. Requires Python 3.8+.
+This installs every document type. Requires Python 3.10+.
 
-### Optional dependencies
+### Command line tool
 
-Some document types require additional packages:
+The `bfrep` command needs an extra:
 
-=== "DACTE"
-
-    ```bash
-    pip install 'brazilfiscalreport[dacte]'
-    ```
-
-=== "DAMDFE"
-
-    ```bash
-    pip install 'brazilfiscalreport[damdfe]'
-    ```
-
-=== "DANFSe"
-
-    ```bash
-    pip install 'brazilfiscalreport[danfse]'
-    ```
-
-=== "CLI"
-
-    ```bash
-    pip install 'brazilfiscalreport[cli]'
-    ```
-
-=== "All extras"
-
-    ```bash
-    pip install 'brazilfiscalreport[dacte,damdfe,danfse,cli]'
-    ```
+```bash
+pip install 'brazilfiscalreport[cli]'
+```
 
 ## Quick Start
 
@@ -63,7 +37,7 @@ danfe.output("danfe.pdf")
 ```
 
 !!! tip "No XML at hand?"
-    Grab a sample from [tests/fixtures](https://github.com/Engenere/BrazilFiscalReport/tree/main/tests/fixtures) or [try the online demo](https://brazilfiscalreport.streamlit.app) with your own file.
+    Grab a sample from [tests/fixtures](https://github.com/Engenere/BrazilFiscalReport/tree/main/tests/fixtures) or [try the online demo](https://brazilfiscalreport.streamlit.app), which also has ready-made samples.
 
 The same pattern applies to all document types:
 
@@ -112,6 +86,15 @@ The same pattern applies to all document types:
     danfse.output("danfse.pdf")
     ```
 
+=== "DANFCe"
+
+    ```python
+    from brazilfiscalreport.danfce import Danfce
+
+    danfce = Danfce(xml=xml_content)
+    danfce.output("danfce.pdf")
+    ```
+
 ### Using the CLI
 
 For quick generation from the terminal:
@@ -122,11 +105,12 @@ bfrep dacce /path/to/cce.xml
 bfrep dacte /path/to/cte.xml
 bfrep damdfe /path/to/mdfe.xml
 bfrep danfse /path/to/nfse.xml
+bfrep danfce /path/to/nfce.xml
 ```
 
 See the [CLI documentation](cli.md) for configuration options.
 
 ## Next steps
 
-- Learn about customization options for each document type: [DANFE](danfe.md), [DACTE](dacte.md), [DAMDFE](damdfe.md), [DACCe](dacce.md), [DANFSe](danfse.md)
+- Learn about customization options for each document type: [DANFE](danfe.md), [DACTE](dacte.md), [DAMDFE](damdfe.md), [DACCe](dacce.md), [DANFSe](danfse.md), [DANFCe](danfce.md)
 - Configure the [CLI](cli.md) for batch generation

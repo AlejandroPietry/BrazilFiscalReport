@@ -15,10 +15,12 @@ Python library for generating Brazilian auxiliary fiscal documents in PDF from X
 | Preview | Document | XML Source |
 |:---:|----------|:---:|
 | [![DANFE preview](assets/screenshots/danfe.png){ width="120" }](danfe.md) | [**DANFE**](danfe.md) — Documento Auxiliar da Nota Fiscal Eletrônica | NF-e |
+| [![DANFE Etiqueta preview](assets/screenshots/danfe-etiqueta.png){ width="120" }](danfe-etiqueta.md) | [**DANFE Simplificado – Etiqueta**](danfe-etiqueta.md) — DANFE reduzido para etiquetas de envio | NF-e |
 | [![DACTE preview](assets/screenshots/dacte.png){ width="120" }](dacte.md) | [**DACTE**](dacte.md) — Documento Auxiliar do Conhecimento de Transporte Eletrônico | CT-e |
 | [![DAMDFE preview](assets/screenshots/damdfe.png){ width="120" }](damdfe.md) | [**DAMDFE**](damdfe.md) — Documento Auxiliar do Manifesto Eletrônico de Documentos Fiscais | MDF-e |
 | [![DACCe preview](assets/screenshots/dacce.png){ width="120" }](dacce.md) | [**DACCe**](dacce.md) — Documento Auxiliar da Carta de Correção Eletrônica | CC-e |
 | [![DANFSe preview](assets/screenshots/danfse.png){ width="120" }](danfse.md) | [**DANFSe**](danfse.md) — Documento Auxiliar da Nota Fiscal de Serviços Eletrônica | NFS-e |
+| [![DANFCe preview](assets/screenshots/danfce.png){ width="120" }](danfce.md) | [**DANFCe**](danfce.md) — Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica | NFC-e |
 
 ## Usage Modes
 
@@ -45,4 +47,4 @@ Upload your fiscal XML and get the PDF instantly — no installation needed.
 - [FPDF2](https://github.com/py-pdf/fpdf2) - PDF creation library for Python
 - [phonenumbers](https://github.com/daviddrysdale/python-phonenumbers) - Phone number formatting
 - [python-barcode](https://github.com/WhyNotHugo/python-barcode) - Barcode generation
-- [qrcode](https://github.com/lincolnloop/python-qrcode) - QR code generation (required for DACTE, DAMDFE and DANFSe)
+- [qrcode](https://github.com/lincolnloop/python-qrcode) - QR code generation (DANFE, DACTE, DAMDFE, DANFSe and DANFCe)
