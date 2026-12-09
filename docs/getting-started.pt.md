@@ -8,41 +8,15 @@
 pip install brazilfiscalreport
 ```
 
-Isso instala a biblioteca principal com suporte para **DANFE** e **DACCe**. Requer Python 3.8+.
+Isso instala todos os tipos de documento. Requer Python 3.10+.
 
-### Dependências opcionais
+### Linha de comando
 
-Alguns tipos de documentos requerem pacotes adicionais:
+O comando `bfrep` precisa de um extra:
 
-=== "DACTE"
-
-    ```bash
-    pip install 'brazilfiscalreport[dacte]'
-    ```
-
-=== "DAMDFE"
-
-    ```bash
-    pip install 'brazilfiscalreport[damdfe]'
-    ```
-
-=== "DANFSe"
-
-    ```bash
-    pip install 'brazilfiscalreport[danfse]'
-    ```
-
-=== "CLI"
-
-    ```bash
-    pip install 'brazilfiscalreport[cli]'
-    ```
-
-=== "Todos os extras"
-
-    ```bash
-    pip install 'brazilfiscalreport[dacte,damdfe,danfse,cli]'
-    ```
+```bash
+pip install 'brazilfiscalreport[cli]'
+```
 
 ## Início Rápido
 
@@ -63,7 +37,7 @@ danfe.output("danfe.pdf")
 ```
 
 !!! tip "Sem um XML em mãos?"
-    Pegue um exemplo em [tests/fixtures](https://github.com/Engenere/BrazilFiscalReport/tree/main/tests/fixtures) ou [teste a demo online](https://brazilfiscalreport.streamlit.app) com o seu próprio arquivo.
+    Pegue um exemplo em [tests/fixtures](https://github.com/Engenere/BrazilFiscalReport/tree/main/tests/fixtures) ou [teste a demo online](https://brazilfiscalreport.streamlit.app), que também tem exemplos prontos.
 
 O mesmo padrão se aplica a todos os tipos de documentos:
 
@@ -112,6 +86,15 @@ O mesmo padrão se aplica a todos os tipos de documentos:
     danfse.output("danfse.pdf")
     ```
 
+=== "DANFCe"
+
+    ```python
+    from brazilfiscalreport.danfce import Danfce
+
+    danfce = Danfce(xml=xml_content)
+    danfce.output("danfce.pdf")
+    ```
+
 ### Usando o CLI
 
 Para geração rápida pelo terminal:
@@ -122,11 +105,12 @@ bfrep dacce /path/to/cce.xml
 bfrep dacte /path/to/cte.xml
 bfrep damdfe /path/to/mdfe.xml
 bfrep danfse /path/to/nfse.xml
+bfrep danfce /path/to/nfce.xml
 ```
 
 Veja a [documentação do CLI](cli.md) para opções de configuração.
 
 ## Próximos passos
 
-- Conheça as opções de personalização para cada tipo de documento: [DANFE](danfe.md), [DACTE](dacte.md), [DAMDFE](damdfe.md), [DACCe](dacce.md), [DANFSe](danfse.md)
+- Conheça as opções de personalização para cada tipo de documento: [DANFE](danfe.md), [DACTE](dacte.md), [DAMDFE](damdfe.md), [DACCe](dacce.md), [DANFSe](danfse.md), [DANFCe](danfce.md)
 - Configure o [CLI](cli.md) para geração em lote

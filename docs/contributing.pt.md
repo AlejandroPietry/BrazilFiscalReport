@@ -2,9 +2,11 @@
 
 Contribuições são bem-vindas! Veja como configurar o projeto para desenvolvimento.
 
+A [demo online](https://brazilfiscalreport.streamlit.app) fica num repositório próprio, o [Engenere/bfrep-demo](https://github.com/Engenere/bfrep-demo).
+
 ## Configuração do Ambiente de Desenvolvimento
 
-A biblioteca suporta Python 3.8+ (o CI testa do 3.8 ao 3.13), então mantenha o código compatível com 3.8.
+A biblioteca suporta Python 3.10+ (o CI testa do 3.10 ao 3.14), então mantenha o código compatível com 3.10.
 
 1. Clone o repositório:
 
@@ -22,9 +24,6 @@ A biblioteca suporta Python 3.8+ (o CI testa do 3.8 ao 3.13), então mantenha o 
     pip install -e '.[dacte,damdfe,danfse,cli]'
     pip install pytest pytest-cov ruff
     ```
-
-    !!! note
-        O `requirements.txt` da raiz pertence ao app demo Streamlit (`streamlit_app.py`), não ao desenvolvimento da biblioteca — use a instalação editável acima.
 
 3. Instale os hooks do pre-commit:
 
@@ -74,6 +73,15 @@ BFR_GENERATE_EXPECTED=1 pytest tests/test_danfe.py
 
 !!! note
     Não defina `generate=True` diretamente no código de teste — um hook do pre-commit (`no-generate-true`) bloqueia isso. Sempre use a variável de ambiente `BFR_GENERATE_EXPECTED=1`.
+
+!!! warning
+    Regenere os PDFs de referência com as mesmas versões de `fpdf2`, `qrcode`, `python-barcode` e `phonenumbers` usadas no CI, fixadas em `requirements-test.txt`. Versões diferentes do `fpdf2` podem gravar um conteúdo de PDF diferente (por exemplo, a matriz de rotação da marca d'água) mesmo com a página visualmente idêntica; assim, uma referência gerada com outra versão passa localmente, mas falha no CI. Instale as versões fixadas antes de regenerar:
+
+    ```bash
+    pip install -r requirements-test.txt
+    ```
+
+    Os bumps dessas versões chegam por PRs do Dependabot; quando um deles mudar a saída, as referências são regeneradas nesse próprio PR.
 
 ## Trabalhando na Documentação
 

@@ -50,12 +50,13 @@ def number_filter(doc):
 
 
 def format_cpf_cnpj(doc):
-    doc = number_filter(doc)
+    doc = re.sub(r"[^0-9A-Za-z]", "", doc).upper()
     if doc:
         if len(doc) > 11:
             doc = f"{doc:0>14.14}"
             doc = f"{doc[:2]}.{doc[2:5]}.{doc[5:8]}/{doc[8:12]}-{doc[-2:]}"
         else:
+            doc = number_filter(doc)
             doc = f"{doc:0>11.11}"
             doc = f"{doc[:3]}.{doc[3:6]}.{doc[6:9]}-{doc[9:]}"
     return doc
@@ -64,6 +65,38 @@ def format_cpf_cnpj(doc):
 def chunks(cString, nLen):
     for start in range(0, len(cString), nLen):
         yield cString[start : start + nLen]
+
+
+def to_float(value):
+    """Converte valor numérico cru do XML, tolerando ausência/formato inválido."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def describe_volumes(volumes, url=""):
+    """Descreve grupos ``vol`` da NF-e em texto, para as informações
+    complementares do DANFE: "4 CAIXA, marca ACME, nº 001, peso bruto 12,000,
+    peso líquido 10,500; 10 PALETE, peso bruto 30,000, peso líquido 26,000".
+    """
+    descriptions = []
+    for volume in volumes:
+        q_vol = get_tag_text(volume, url, "qVol")
+        esp = get_tag_text(volume, url, "esp")
+        marca = get_tag_text(volume, url, "marca")
+        n_vol = get_tag_text(volume, url, "nVol")
+        peso_b = get_tag_text(volume, url, "pesoB")
+        peso_l = get_tag_text(volume, url, "pesoL")
+        parts = [
+            " ".join(text for text in (q_vol, esp) if text),
+            f"marca {marca}" if marca else "",
+            f"nº {n_vol}" if n_vol else "",
+            f"peso bruto {format_number(peso_b, precision=3)}" if peso_b else "",
+            f"peso líquido {format_number(peso_l, precision=3)}" if peso_l else "",
+        ]
+        descriptions.append(", ".join(part for part in parts if part))
+    return "; ".join(descriptions)
 
 
 def format_number(cNumber, precision=0, group_sep=".", decimal_sep=","):
@@ -80,6 +113,15 @@ def format_number(cNumber, precision=0, group_sep=".", decimal_sep=","):
     except Exception:
         number = ""
     return number
+
+
+def format_rate(rate, suffix="%"):
+    """Format a tax rate with 2 to 4 decimals, e.g. 12,00% or 8,6625%."""
+    formatted = format_number(rate, precision=4) if rate else ""
+    if not formatted:
+        return ""
+    integer, decimals = formatted.split(",")
+    return f"{integer},{decimals.rstrip('0'):0<2}{suffix}"
 
 
 def merge_if_different(value1, value2):

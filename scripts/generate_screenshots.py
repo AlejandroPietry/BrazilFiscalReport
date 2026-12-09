@@ -24,6 +24,7 @@ EMITENTE = {
     "nome": "EMPRESA LTDA",
     "end": "AV. TESTE, 100",
     "bairro": "CENTRO",
+    "cep": "01010-000",
     "cidade": "SÃO PAULO",
     "uf": "SP",
     "fone": "(11) 1234-5678",
@@ -41,9 +42,7 @@ def build_danfe():
     from brazilfiscalreport.danfe import Danfe, DanfeConfig
 
     config = DanfeConfig(logo=str(LOGO))
-    return Danfe(
-        xml=read_fixture("danfe/nfe_with_production_environment.xml"), config=config
-    )
+    return Danfe(xml=read_fixture("danfe/nfe_rtc.xml"), config=config)
 
 
 def build_dacce():
@@ -72,12 +71,27 @@ def build_danfse():
     return Danfse(xml=read_fixture("danfse/nfse_test_prod.xml"))
 
 
+def build_danfce():
+    from brazilfiscalreport.danfce import Danfce
+
+    return Danfce(xml=read_fixture("danfce/danfce_default.xml"))
+
+
+def build_danfe_etiqueta():
+    from brazilfiscalreport.danfe import DanfeEtiqueta
+
+    xml = read_fixture("danfe/nfe_with_production_environment.xml")
+    return DanfeEtiqueta(xml=xml)
+
+
 BUILDERS = {
     "danfe": build_danfe,
+    "danfe-etiqueta": build_danfe_etiqueta,
     "dacce": build_dacce,
     "dacte": build_dacte,
     "damdfe": build_damdfe,
     "danfse": build_danfse,
+    "danfce": build_danfce,
 }
 
 

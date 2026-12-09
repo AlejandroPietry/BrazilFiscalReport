@@ -16,14 +16,17 @@ from ..utils import (
     format_cpf_cnpj,
     format_number,
     format_phone,
+    format_rate,
     format_xDime,
     get_date_utc,
     get_tag_text,
     limit_text,
+    to_float,
 )
 from ..xfpdf import xFPDF
 from .config import DacteConfig, ModalType, ReceiptPosition
 from .dacte_conf import (
+    NS,
     RESP_FATURAMENTO,
     TP_CODIGO_MEDIDA,
     TP_CODIGO_MEDIDA_REDUZIDO,
@@ -41,6 +44,52 @@ from .dacte_conf import (
 
 def extract_text(node: Element, tag: str) -> str:
     return get_tag_text(node, URL, tag)
+
+
+def _direct_text(node: Element, *path: str) -> str:
+    """Texto do filho seguindo `path` a partir de `node` (so filhos diretos)."""
+    if node is None:
+        return ""
+    found = node.find("./" + "/".join(f"{NS}{tag}" for tag in path))
+    if found is None or found.text is None:
+        return ""
+    return found.text.strip()
+
+
+def _format_amount(raw: str) -> str:
+    return format_number(raw, precision=2) if raw else ""
+
+
+def read_ibs_cbs(ibscbs: Element) -> dict:
+    """Le o grupo imp/IBSCBS do CT-e, ja formatado para impressao.
+
+    Isola a leitura do XML da reforma tributaria. Campo ausente no XML fica
+    em branco (nada e inferido nem preenchido com 0,00). Quando a aliquota
+    sofreu reducao (gRed), o percentual impresso e a aliquota efetiva
+    (pAliqEfet), a que gerou o valor, e nao a nominal.
+    """
+    g_ibscbs = ibscbs.find(f"./{NS}gIBSCBS") if ibscbs is not None else None
+
+    def rate_and_value(group_tag, rate_tag, value_tag):
+        group = g_ibscbs.find(f"./{NS}{group_tag}") if g_ibscbs is not None else None
+        rate = _direct_text(group, "gRed", "pAliqEfet") or _direct_text(group, rate_tag)
+        # O "%" já vem no rótulo do bloco, ex.: "CBS (%/R$)".
+        return (
+            format_rate(rate, suffix=""),
+            _format_amount(_direct_text(group, value_tag)),
+        )
+
+    p_ibs_uf, v_ibs_uf = rate_and_value("gIBSUF", "pIBSUF", "vIBSUF")
+    p_ibs_mun, v_ibs_mun = rate_and_value("gIBSMun", "pIBSMun", "vIBSMun")
+    p_cbs, v_cbs = rate_and_value("gCBS", "pCBS", "vCBS")
+    return {
+        "p_ibs_uf": p_ibs_uf,
+        "v_ibs_uf": v_ibs_uf,
+        "p_ibs_mun": p_ibs_mun,
+        "v_ibs_mun": v_ibs_mun,
+        "p_cbs": p_cbs,
+        "v_cbs": v_cbs,
+    }
 
 
 class Dacte(xFPDF):
@@ -72,7 +121,8 @@ class Dacte(xFPDF):
         self.outros = root.find(f"{URL}toma4")
         self.inf_prot = root.find(f"{URL}infProt")
         self.inf_cte_supl = root.find(f"{URL}infCTeSupl")
-        self.tomador = root.find(f"{URL}toma3") or self.outros
+        toma3 = root.find(f"{URL}toma3")
+        self.tomador = toma3 if toma3 is not None else self.outros
         self.inf_carga = root.find(f"{URL}infCarga")
         self.inf_doc = root.find(f"{URL}infDoc")
         self.v_prest = root.find(f"{URL}vPrest")
@@ -81,7 +131,15 @@ class Dacte(xFPDF):
         self.compl = root.find(f"{URL}compl")
         self.aquav = root.find(f"{URL}aquav")
         self.ferrov = root.find(f"{URL}ferrov")
-        self.imp_ibscbs = root.find(f"{URL}IBSCBS")
+        # ICMS e IBSCBS lidos so dentro de imp: tags homonimas (vBC, CST) do
+        # IBSCBS nao podem vazar para as colunas do ICMS.
+        icms_group = self.imp.find(f"./{NS}ICMS") if self.imp is not None else None
+        self.icms = next(iter(icms_group), None) if icms_group is not None else None
+        self.imp_ibscbs = (
+            self.imp.find(f"./{NS}IBSCBS") if self.imp is not None else None
+        )
+        for name, value in read_ibs_cbs(self.imp_ibscbs).items():
+            setattr(self, name, value)
 
         self.obs_dacte_list = []
         if self.compl is not None:
@@ -356,7 +414,18 @@ class Dacte(xFPDF):
             w_text = w_rect - 4
         self.set_font(self.default_font, "B", 9)
         self.set_xy(x=x_text, y=y_text)
-        self.multi_cell(w=w_text, h=5, text=self.emit_name, border=0, align="C")
+        # O endereço abaixo é desenhado em Y fixo (y_text + 6), ou seja, só há uma
+        # linha de 5 mm reservada para o nome. Razão social longa quebrava em duas
+        # linhas e a segunda saía por cima da linha "CNPJ: ... IE: ...".
+        self.multi_cell(
+            w=w_text,
+            h=5,
+            text=self.long_field(
+                text=self.emit_name, limit=w_text, font_size=9, font_style="B"
+            ),
+            border=0,
+            align="C",
+        )
         self.set_font(self.default_font, "", 8)
         self.set_xy(x=x_text - 3, y=y_text + 6)
         self.multi_cell(w=w_text + 10, h=3, text=address, border=0, align="C")
@@ -1285,30 +1354,17 @@ class Dacte(xFPDF):
         x_margin = self.l_margin
         y_margin = self.y
         page_width = self.epw
-        self.cst = extract_text(self.imp, "CST")
-        self.vbc = format_number(extract_text(self.imp, "vBC"), precision=2)
-        self.p_icms = format_number(extract_text(self.imp, "pICMS"), precision=2)
-        self.v_icms = format_number(extract_text(self.imp, "vICMS"), precision=2)
-        self.v_icms_st = format_number(extract_text(self.imp, "vICMS"), precision=2)
-        self.p_red_bc = format_number(extract_text(self.imp, "pRedBC"), precision=2)
-        g_ibscbs = (
-            self.imp_ibscbs.find(f"{URL}gIBSCBS")
-            if self.imp_ibscbs is not None
-            else None
+        self.cst = extract_text(self.icms, "CST")
+        self.vbc = format_number(extract_text(self.icms, "vBC"), precision=2)
+        self.p_icms = format_number(extract_text(self.icms, "pICMS"), precision=2)
+        self.v_icms = format_number(extract_text(self.icms, "vICMS"), precision=2)
+        # vICMSSTRet (grupo ICMS60) é o único campo de ST do leiaute do CT-e —
+        # aqui vinha o vICMS, ou seja, o ICMS próprio impresso na coluna ICMS ST.
+        # Ausente (CST 00, 20, 45, 90...), format_number devolve "0,00".
+        self.v_icms_st = format_number(
+            extract_text(self.icms, "vICMSSTRet"), precision=2
         )
-        g_uf = g_ibscbs.find(f"{URL}gIBSUF") if g_ibscbs is not None else None
-        g_mun = g_ibscbs.find(f"{URL}gIBSMun") if g_ibscbs is not None else None
-        g_cbs = g_ibscbs.find(f"{URL}gCBS") if g_ibscbs is not None else None
-        self.p_ibs_uf = format_number(extract_text(g_uf, "pIBSUF") or "0", precision=2)
-        self.v_ibs_uf = format_number(extract_text(g_uf, "vIBSUF") or "0", precision=2)
-        self.p_ibs_mun = format_number(
-            extract_text(g_mun, "pIBSMun") or "0", precision=2
-        )
-        self.v_ibs_mun = format_number(
-            extract_text(g_mun, "vIBSMun") or "0", precision=2
-        )
-        self.p_cbs = format_number(extract_text(g_cbs, "pCBS") or "0", precision=2)
-        self.v_cbs = format_number(extract_text(g_cbs, "vCBS") or "0", precision=2)
+        self.p_red_bc = format_number(extract_text(self.icms, "pRedBC"), precision=2)
         self.rntrc = extract_text(self.inf_modal, "RNTRC")
         self.x_obs = extract_text(self.compl, "compl")
         self.v_tpprest = format_number(
@@ -1346,9 +1402,19 @@ class Dacte(xFPDF):
             self.cell(w=col_width / 2, h=4, text=titles[1], align="L")
 
         # Distribuir os componentes em 3 colunas com 3 linhas cada
-        col1 = self.comp_list[:3]  # Primeiros 3 componentes
-        col2 = self.comp_list[3:6]  # Próximos 3 componentes
-        col3 = self.comp_list[6:9]  # Últimos 3 componentes
+        comp_list = self.comp_list
+        # O bloco comporta no máximo 9 linhas; do 10º componente em diante o valor
+        # era simplesmente descartado, sem aviso — e a soma dos componentes
+        # exibidos deixava de bater com o vTPrest impresso ao lado. Agrega o
+        # excedente numa linha "DEMAIS" para preservar a soma. O rótulo não é
+        # "OUTROS" porque xNome é texto livre e um componente real pode se
+        # chamar assim.
+        if len(comp_list) > 9:
+            demais = sum(to_float(valor) for _, valor in comp_list[8:])
+            comp_list = comp_list[:8] + [("DEMAIS", f"{demais:.2f}")]
+        col1 = comp_list[:3]  # Primeiros 3 componentes
+        col2 = comp_list[3:6]  # Próximos 3 componentes
+        col3 = comp_list[6:9]  # Últimos 3 componentes
 
         # Altura inicial para começo dos dados
         data_y = section_start_y + 6
@@ -1358,9 +1424,27 @@ class Dacte(xFPDF):
             current_y = data_y
             for comp in components:
                 self.set_xy(x_start, current_y)
-                self.cell(w=col_width / 2, h=4, text=comp[0], align="L")
+                # cell() não recorta nem quebra: nome largo invadia a coluna do
+                # valor, desenhada logo ao lado em posição absoluta.
+                self.cell(
+                    w=col_width / 2,
+                    h=4,
+                    text=self.long_field(
+                        text=comp[0], limit=col_width / 2, font_size=8
+                    ),
+                    align="L",
+                )
                 self.set_xy(x_start + col_width / 2, current_y)
-                self.cell(w=col_width / 2, h=4, text=comp[1], align="L")
+                # O vComp vinha cru do XML ("331.77"), enquanto o VALOR TOTAL DO
+                # SERVIÇO impresso na coluna ao lado já sai formatado ("1.234,56").
+                # Formatado aqui, e não em comp_list, para o valor seguir numérico
+                # para quem precisar somá-lo.
+                self.cell(
+                    w=col_width / 2,
+                    h=4,
+                    text=format_number(comp[1], precision=2),
+                    align="L",
+                )
                 current_y += 4  # Incrementa a posição Y para o próximo item
 
         # Imprime cada coluna
@@ -1395,7 +1479,7 @@ class Dacte(xFPDF):
         section_start_y = self.draw_section(
             section_start_y, 18, "INFORMAÇÕES RELATIVAS AO IMPOSTO"
         )
-        self.cst_desc = TP_ICMS[extract_text(self.imp, "CST")]
+        self.cst_desc = TP_ICMS[self.cst]
         total_width = page_width - 0.1 * x_margin
         self.rect(
             x=x_margin,
@@ -1433,7 +1517,7 @@ class Dacte(xFPDF):
             f"{self.v_icms_st}",
         ]
 
-        for i, (title, value) in enumerate(zip(tax_titles, tax_values)):
+        for i, (title, value) in enumerate(zip(tax_titles, tax_values, strict=False)):
             self.set_xy(x_margin + i * col_width, section_start_y - 15)
             self.multi_cell(w=col_width, h=4, text=title, align="L")
             self.set_font(self.default_font, "B", 6)
@@ -1643,7 +1727,7 @@ class Dacte(xFPDF):
             f"R$ {self.vTar}",
         ]
 
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
             self.set_font(self.default_font, "B", 7)
@@ -1684,7 +1768,7 @@ class Dacte(xFPDF):
         ]
 
         text_y = section_start_y - 12
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             x_pos = x_margin + i * col_width
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
@@ -1736,7 +1820,7 @@ class Dacte(xFPDF):
             f"{self.xDime}",
         ]
 
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
             if i == 3:
@@ -1860,7 +1944,7 @@ class Dacte(xFPDF):
             f"{self.respFat}",
         ]
 
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
             self.set_font(self.default_font, "B", 7)
@@ -1917,7 +2001,7 @@ class Dacte(xFPDF):
             ferro1["xNome"],
         ]
 
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
             self.set_font(self.default_font, "B", 7)
@@ -1961,7 +2045,7 @@ class Dacte(xFPDF):
             ferro2["xNome"],
         ]
 
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
             self.set_font(self.default_font, "B", 7)
@@ -2049,7 +2133,7 @@ class Dacte(xFPDF):
             f"{self.nCont}",
         ]
 
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
             self.set_font(self.default_font, "B", 7)
@@ -2094,7 +2178,7 @@ class Dacte(xFPDF):
             f"R$ {self.vAFRMM}",
         ]
 
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
             if i == 3:
@@ -2182,7 +2266,7 @@ class Dacte(xFPDF):
         ]
 
         text_y = section_start_y - 12
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             x_pos = x_margin + i * col_width
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
@@ -2234,7 +2318,7 @@ class Dacte(xFPDF):
             f"{self.nAver}",
         ]
 
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
             self.set_font(self.default_font, "B", 7)
@@ -2318,7 +2402,7 @@ class Dacte(xFPDF):
             f"{self.p_icms}",
         ]
 
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
             self.set_font(self.default_font, "B", 7)
@@ -2364,7 +2448,7 @@ class Dacte(xFPDF):
             f"{self.emit_name}",
         ]
 
-        for i, (title, value) in enumerate(zip(road_titles, road_values)):
+        for i, (title, value) in enumerate(zip(road_titles, road_values, strict=False)):
             self.set_xy(x_margin + i * col_width, section_start_y - 10)
             self.multi_cell(w=col_width, h=3, text=title, align="L")
             if i == 5:
@@ -2448,7 +2532,9 @@ class Dacte(xFPDF):
                 "",
             ]
 
-            for i, (title, value) in enumerate(zip(road_titles, road_values)):
+            for i, (title, value) in enumerate(
+                zip(road_titles, road_values, strict=False)
+            ):
                 self.set_xy(x_margin + i * col_width, section_start_y - 10)
                 self.multi_cell(w=col_width, h=3, text=title, align="L")
                 self.set_font(self.default_font, "B", 7)
